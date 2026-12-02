@@ -1,0 +1,95 @@
+version: 2.1
+
+jobs:
+  build-and-test:
+    docker:
+      - image: cimg/base:stable
+
+    environment:
+      DB_NAME: tareas_db
+      DB_PORT: "5432"
+
+    steps:
+      - checkout
+
+      - setup_remote_docker:
+          docker_layer_caching: true
+
+      - run:
+          name: Install Docker Compose
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y curl
+            mkdir -p ~/.docker/cli-plugins
+            curl -L https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 -o ~/.docker/cli-plugins/docker-compose
+            chmod +x ~/.docker/cli-plugins/docker-compose
+            docker compose version
+
+      - run:
+          name: Build and test application
+          command: |
+            set -e
+            trap 'docker compose down -v --remove-orphans || true' EXIT
+
+            echo "Construyendo las imagenes..."
+            docker compose build
+
+            echo "Iniciando los servicios..."
+            docker compose up -d
+
+            echo "Esperando a que la API este disponible..."
+            for i in $(seq 1 30); do
+              if docker compose exec -T app python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')" >/dev/null 2>&1; then
+                echo "API disponible"
+                break
+              fi
+
+              if [ "$i" -eq 30 ]; then
+                echo "La API no inicio correctamente"
+                docker compose logs
+                exit 1
+              fi
+
+              sleep 2
+            done
+
+            echo "Comprobando PostgreSQL..."
+            docker compose exec -T db pg_isready -U "$DB_USER" -d "$DB_NAME"
+
+            echo "Probando creacion y consulta de tareas..."
+            docker compose exec -T app python - <<'PY'
+            import json
+            import urllib.request
+
+            url = "http://localhost:5000"
+
+            payload = json.dumps({
+                "title": "Prueba automatizada CircleCI",
+                "description": "Verificacion de comunicacion con PostgreSQL"
+            }).encode()
+
+            request = urllib.request.Request(
+                url + "/tasks",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST"
+            )
+
+            with urllib.request.urlopen(request) as response:
+                created = json.loads(response.read())
+                assert response.status == 201
+                print("Tarea creada correctamente:", created["id"])
+
+            with urllib.request.urlopen(url + "/tasks") as response:
+                tasks = json.loads(response.read())
+
+            assert any(task["id"] == created["id"] for task in tasks)
+
+            print("Tarea recuperada correctamente desde PostgreSQL")
+            print("Pruebas superadas")
+            PY
+
+workflows:
+  build-and-test-workflow:
+    jobs:
+      - build-and-test
