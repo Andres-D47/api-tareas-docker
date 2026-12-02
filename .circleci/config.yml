@@ -57,7 +57,7 @@ jobs:
             docker compose exec -T db pg_isready -U "$DB_USER" -d "$DB_NAME"
 
             echo "Probando creacion y consulta de tareas..."
-            docker compose exec -T app python - <<'PY'
+            docker compose exec -T app python - \<<'PY'
             import json
             import urllib.request
 
