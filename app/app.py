@@ -111,7 +111,7 @@ def get_tasks():
 
     return jsonify(tasks)
 
-print("El archivo app.py se esta ejecutando adecuadamente", flush=True)
+print("El archivo app.py se esta ejecutando", flush=True)
 print("Valor de name:", __name__, flush=True)
 
 if __name__ == "__main__":
