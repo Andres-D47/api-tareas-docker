@@ -55,7 +55,7 @@ def initialize_database():
 @app.route("/", methods=["GET"])
 def home():
     return jsonify({
-        "message": "API de registro de tareas funcionando",
+        "message": "API de registro de tareas funcionando Prueba para el video",
         "status": "success"
     })
 
